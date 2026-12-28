@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Camera moves in three.js</title>
+<meta name="claude:search" content="An interactive reference to 44 camera moves in three.js, from dolly zooms and crane shots to focus pulls, match cuts and smash cuts. Each shot is a pure function of time, so you can scrub it, play it, see the camera rig, copy the prompt and read the run() code. Filter by family or search by name.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600&display=swap" rel="stylesheet">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}
+</script>
+<style>
+:root {
+  color-scheme: light dark;
+  --blue: #1746d1;
+  --red: #ff3b26;
+  --ground: light-dark(#ffffff, #0a1130);
+  --ink: light-dark(#0b0d12, #eef2ff);
+  --muted: light-dark(#4b5365, #aeb8d9);
+  --rule: light-dark(#d9dde7, #26356a);
+  --tile: light-dark(#f2f4f9, #111c44);
+  --focus: light-dark(#1746d1, #9db3ff);
+  --screen: #06103a;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: Barlow, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+h1, h2, h3 {
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-weight: 600;
+  line-height: 1.05;
+  margin: 0;
+  letter-spacing: 0.005em;
+}
+p { margin: 0; }
+button, select, input { font: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.sr {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+.wrap {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-left: max(16px, 5vw);
+  padding-right: max(16px, 5vw);
+  min-width: 0;
+}
+
+/* Blue band: intro and player */
+.band { background: var(--blue); color: #fff; padding: 28px 0 40px; }
+.intro { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; }
+.intro h1 { font-size: clamp(32px, 4.4vw, 44px); }
+.intro p { font-size: 17px; opacity: 0.92; max-width: 52ch; }
+.keys { font-size: 14px; opacity: 0.85; margin-top: 10px; }
+
+.player { margin-top: 24px; min-width: 0; }
+.views { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) {
+  .views { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 24px; }
+}
+.view { margin: 0; min-width: 0; }
+.side { min-width: 0; }
+.about { margin-top: 14px; }
+.about h2 { font-size: 40px; line-height: 1; }
+.screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--screen);
+  overflow: hidden;
+}
+.screen canvas {
+  position: absolute; inset: 0;
+  display: block; width: 100%; height: 100%;
+}
+#rig { cursor: grab; touch-action: pan-y; }
+#rig.grabbing { cursor: grabbing; }
+.overlay {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  background: var(--screen);
+  color: #fff;
+  font: 600 24px/1.1 "Barlow Condensed", "Arial Narrow", sans-serif;
+  letter-spacing: 0.02em;
+  text-align: center;
+  padding: 16px;
+}
+.tag {
+  position: absolute; left: 12px; top: 12px;
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px;
+  background: rgba(6, 16, 58, 0.78);
+  color: #fff;
+  font: 600 22px/1 "Barlow Condensed", "Arial Narrow", sans-serif;
+  pointer-events: none;
+}
+.rec { width: 10px; height: 10px; border-radius: 50%; background: var(--red); flex: none; }
+figcaption {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px 12px;
+  margin-top: 10px;
+  font: 600 22px/1.1 "Barlow Condensed", "Arial Narrow", sans-serif;
+  letter-spacing: 0.02em;
+}
+.error {
+  margin-top: 14px;
+  padding: 10px 12px;
+  background: #fff;
+  color: #0b0d12;
+  font-size: 15px;
+}
+
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+.scrub { flex: 1 1 200px; min-width: 0; height: 44px; accent-color: var(--red); }
+.speed { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; }
+select {
+  min-height: 44px; min-width: 44px;
+  padding: 0 10px;
+  background: #fff; color: #0b0d12;
+  border: 0; border-radius: 0;
+}
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; min-width: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 16px/1 Barlow, system-ui, sans-serif;
+  cursor: pointer;
+}
+.btn svg { width: 18px; height: 18px; flex: none; }
+.btn:hover { background: var(--tile); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; background: transparent; }
+.band .btn { color: #fff; border-color: rgba(255, 255, 255, 0.7); background: rgba(255, 255, 255, 0.08); }
+.band .btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+.band .btn.primary { background: #fff; color: var(--blue); border-color: #fff; }
+.band .btn.primary:hover { background: #e9eeff; }
+.band .btn[aria-pressed="true"] { background: #fff; color: var(--blue); border-color: #fff; }
+.band :focus-visible { outline-color: #fff; }
+
+/* Timeline for the sound moves */
+.timeline { --lbl: 28px; position: relative; margin-top: 20px; min-width: 0; }
+.tl-row + .tl-row { margin-top: 12px; }
+.tl-name { font-size: 14px; opacity: 0.9; margin-bottom: 4px; }
+.tl-lane { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 4px; }
+.tl-letter { font: 600 16px/1 "Barlow Condensed", "Arial Narrow", sans-serif; text-align: center; }
+.tl-cells { display: flex; gap: 1px; height: 26px; min-width: 0; background: rgba(255, 255, 255, 0.14); cursor: pointer; }
+.tl-cells i { flex: 1 1 0; min-width: 0; background: #fff; opacity: var(--v, 0); }
+.tl-head {
+  position: absolute; top: 0; bottom: 0; width: 2px;
+  background: var(--red);
+  left: calc(var(--lbl) + (100% - var(--lbl)) * var(--t, 0));
+  pointer-events: none;
+}
+
+/* Page body below the band */
+main.wrap { padding-top: 8px; padding-bottom: 8px; }
+.move { padding-top: 36px; display: grid; gap: 28px 40px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 900px) { .move { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+.aka { margin-top: 4px; font-size: 17px; font-weight: 500; opacity: 0.85; }
+.aka:empty { display: none; }
+.lede { margin-top: 8px; font-size: 17px; line-height: 1.45; max-width: 62ch; }
+.move h3 { font-size: 26px; }
+.use { margin-top: 8px; max-width: 62ch; }
+.block { min-width: 0; }
+.use + .block-head { margin-top: 24px; }
+.block-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }
+.block-head h3 { margin: 0; }
+.prompt {
+  margin-top: 10px;
+  padding: 14px 16px;
+  background: var(--tile);
+  max-width: 72ch;
+  font-size: 17px;
+}
+pre {
+  margin: 10px 0 0;
+  padding: 16px;
+  max-width: 100%;
+  overflow: auto; max-height: 420px;
+  background: light-dark(#f2f4f9, #0f1a40);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  font: 400 14px/1.6 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  tab-size: 2;
+  white-space: pre;
+}
+pre code { font: inherit; }
+.tok-c { color: light-dark(#6a7285, #8a95bd); font-style: italic; }
+.tok-s { color: light-dark(#0b6b3a, #8fe0ae); }
+.tok-n { color: light-dark(#8a5300, #f2c27a); }
+.tok-k { color: light-dark(#1746d1, #9db3ff); font-weight: 500; }
+
+/* Library */
+.browse { display: flex; flex-direction: column; gap: 14px; margin-top: 40px; }
+.kicker { font: 600 26px/1.1 "Barlow Condensed", "Arial Narrow", sans-serif; }
+#filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 0 14px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 16px;
+  cursor: pointer;
+}
+.chip:hover { border-color: var(--ink); }
+.chip .n { color: var(--muted); font-size: 14px; }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--ground); }
+.chip[aria-pressed="true"] .n { color: inherit; opacity: 0.8; }
+.search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.search-row label { font-weight: 500; }
+input[type="search"] {
+  min-height: 44px;
+  width: min(100%, 360px);
+  padding: 8px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 16px;
+}
+#count { color: var(--muted); font-size: 15px; }
+
+.family { margin-top: 44px; min-width: 0; }
+.family h2 {
+  font-size: 34px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 18px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 16px;
+}
+.tile {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 2px solid transparent;
+  border-radius: 0;
+  background: var(--tile);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.tile:hover { border-color: var(--rule); }
+.tile[aria-current="true"] { border-color: var(--red); }
+.tile canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--screen); }
+.tile-name { display: block; margin-top: 8px; font: 600 21px/1.15 "Barlow Condensed", "Arial Narrow", sans-serif; }
+.tile-aka { display: block; font-size: 15px; color: var(--muted); }
+
+.empty { margin-top: 36px; }
+.empty button { margin-top: 12px; }
+
+footer {
+  margin-top: 56px;
+  padding-top: 28px;
+  padding-bottom: 48px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 15px;
+}
+footer p + p { margin-top: 8px; }
+footer a { color: var(--ink); }
+footer code { font: 14px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; color: var(--ink); }
+
+@media (max-width: 480px) {
+  .chip { flex: 1 1 auto; justify-content: center; }
+}
+</style>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap">
+    <div class="intro">
+      <h1>Camera moves in three.js</h1>
+      <p>Forty-four shots, each a plain function of time. Scrub them, loop them, or drag the rig to see where the lens sits.</p>
+    </div>
+
+    <section id="player" class="player" aria-label="Player">
+      <div class="views">
+        <figure class="view">
+          <div class="screen">
+            <canvas id="shot" role="img" aria-label="The shot as the camera sees it"></canvas>
+            <div id="tag" class="tag" hidden><span class="rec" aria-hidden="true"></span><span id="tag-text"></span></div>
+            <div id="loading" class="overlay">Loading the set…</div>
+          </div>
+          <figcaption><span>Through the lens</span></figcaption>
+        </figure>
+
+        <div class="side">
+        <figure class="view">
+          <div class="screen">
+            <canvas id="rig" role="img" aria-label="Diagram of the set showing the camera path. Drag to orbit."></canvas>
+          </div>
+          <figcaption>
+            <span>On set</span>
+            <button id="reset-orbit" type="button" class="btn">Reset view</button>
+          </figcaption>
+        </figure>
+        <div class="about">
+          <h2 id="move-name"></h2>
+          <p id="move-aka" class="aka"></p>
+          <p id="move-text" class="lede"></p>
+        </div>
+        </div>
+      </div>
+
+      <p id="error" class="error" role="alert" hidden></p>
+
+      <div class="transport">
+        <button id="play" type="button" class="btn primary" aria-keyshortcuts="Space"></button>
+        <button id="prev" type="button" class="btn" aria-keyshortcuts="[">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM19 5v14L9 12z" fill="currentColor"/></svg>
+          <span>Previous</span>
+        </button>
+        <button id="next" type="button" class="btn" aria-keyshortcuts="]">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5v14l10-7z" fill="currentColor"/></svg>
+          <span>Next</span>
+        </button>
+        <input id="scrub" class="scrub" type="range" min="0" max="1000" value="0" step="1" aria-label="Position in the shot">
+        <label class="speed">Speed
+          <select id="speed" aria-label="Playback speed">
+            <option value="0.25">0.25x</option>
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="2">2x</option>
+          </select>
+        </label>
+        <button id="sound" type="button" class="btn" aria-pressed="false" title="Only J-cut, L-cut and smash cut use sound">Sound off</button>
+      </div>
+      <p class="keys">Space plays and pauses. Left and right scrub. [ and ] change shot.</p>
+
+      <div id="timeline" class="timeline" aria-hidden="true" hidden>
+        <div class="tl-row">
+          <p class="tl-name">Picture</p>
+          <div class="tl-lane"><span class="tl-letter">A</span><div class="tl-cells" data-lane="pa"></div></div>
+          <div class="tl-lane"><span class="tl-letter">B</span><div class="tl-cells" data-lane="pb"></div></div>
+        </div>
+        <div class="tl-row">
+          <p class="tl-name">Sound</p>
+          <div class="tl-lane"><span class="tl-letter">A</span><div class="tl-cells" data-lane="sa"></div></div>
+          <div class="tl-lane"><span class="tl-letter">B</span><div class="tl-cells" data-lane="sb"></div></div>
+        </div>
+        <div id="tl-head" class="tl-head"></div>
+      </div>
+    </section>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="move" aria-label="Prompt and code for this shot">
+    <div class="block">
+      <h3>When to use it</h3>
+      <p id="move-use" class="use"></p>
+      <div class="block-head">
+        <h3>Prompt</h3>
+        <button id="copy-prompt" type="button" class="btn" aria-label="Copy the prompt">Copy</button>
+      </div>
+      <p id="prompt-text" class="prompt"></p>
+    </div>
+
+    <div class="block">
+      <div class="block-head">
+        <h3>Code</h3>
+        <button id="copy-code" type="button" class="btn" aria-label="Copy the run() code">Copy</button>
+      </div>
+      <pre><code id="code-body"></code></pre>
+    </div>
+
+    <p id="copy-status" class="sr" role="status"></p>
+  </section>
+
+  <section class="browse" aria-label="Library">
+    <p class="kicker">Browse the library</p>
+    <div id="filters" role="group" aria-label="Filter by family"></div>
+    <div class="search-row">
+      <label for="search">Search</label>
+      <input id="search" type="search" placeholder="Name or description" autocomplete="off">
+      <p id="count" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <div id="library"></div>
+
+  <div id="empty" class="empty" hidden>
+    <p>No shots match “<span id="empty-query"></span>”.</p>
+    <button id="clear-search" type="button" class="btn">Clear search</button>
+  </div>
+</main>
+
+<footer class="wrap">
+  <p>To use the moves in your own code, <code>import { MOVES } from './moves.js'</code>. Each <code>run(s, t)</code> is a pure function of <code>t</code> from 0 to 1, and <code>s.cam</code> is an ordinary <code>PerspectiveCamera</code>.</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
